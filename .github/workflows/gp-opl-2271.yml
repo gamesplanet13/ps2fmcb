@@ -1,0 +1,48 @@
+name: GP OPL 2271 PS1 experimental
+on:
+  push:
+    branches: [gp-opl-2271-ps1-port]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2homebrew/ps2homebrew:main
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ps2homebrew/Open-PS2-Loader
+          ref: b3a2199795fe89ba7e2dd7b843354472dff2c3eb
+          fetch-depth: 0
+          path: upstream
+          persist-credentials: false
+      - name: Apply source overlay
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/upstream"
+          python3 gp-opl-port/apply.py upstream
+      - name: Compile
+        working-directory: upstream
+        shell: bash
+        run: |
+          set -o pipefail
+          make --trace clean release 2>&1 | tee build.log
+          test -s OPNPS2LD.ELF
+      - name: Upload experimental ELF
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP-OPL-2271-PS1-experimental
+          path: |
+            upstream/OPNPS2LD.ELF
+            upstream/LICENSE
+            upstream/CREDITS
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP-OPL-build-log
+          path: upstream/build.log
