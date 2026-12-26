@@ -33,19 +33,28 @@ replace('src/opl.c','        configSetInt(configOPL, CONFIG_OPL_ENABLE_COVERART,
 replace('src/opl.c','        configSetInt(configOPL, CONFIG_OPL_APP_MODE, gAPPStartMode);','        configSetInt(configOPL, CONFIG_OPL_APP_MODE, gAPPStartMode);\n        configSetInt(configOPL, "gp_ps1_mode", gPS1StartMode);')
 replace('src/opl.c','gDefaultDevice > APP_MODE','gDefaultDevice > PS1_MODE')
 replace('src/opl.c','    gEnableArt = 0;','    gEnableArt = 1;')
-replace('src/opl.c','    gAPPStartMode = START_MODE_DISABLED;','    gAPPStartMode = START_MODE_DISABLED;\n    gPS1StartMode = START_MODE_AUTO;')
+replace('src/opl.c','    gAPPStartMode = START_MODE_DISABLED;','    gAPPStartMode = START_MODE_DISABLED;\n    gPS1StartMode = START_MODE_MANUAL;')
 replace('src/gui.c','    else\n        return APP_MODE;','    else if (deviceType == 4)\n        return PS1_MODE;\n    else\n        return APP_MODE;')
 replace('src/gui.c','        case APP_MODE:\n            return 3;','        case APP_MODE:\n            return 3;\n        case PS1_MODE:\n            return 4;')
 replace('src/gui.c','_l(_STR_APPS), NULL};','_l(_STR_APPS), _l(_STR_GP_PS1_GAMES), NULL};')
-replace('src/gui.c','    diaSetEnum(diaConfig, CFG_APPMODE, deviceModes);','    diaSetEnum(diaConfig, CFG_APPMODE, deviceModes);\n    diaSetEnum(diaConfig, CFG_GP_PS1MODE, deviceModes);')
-replace('src/gui.c','    diaSetInt(diaConfig, CFG_APPMODE, gAPPStartMode);','    diaSetInt(diaConfig, CFG_APPMODE, gAPPStartMode);\n    diaSetInt(diaConfig, CFG_GP_PS1MODE, gPS1StartMode);')
-replace('src/gui.c','        diaGetInt(diaConfig, CFG_APPMODE, &gAPPStartMode);','        diaGetInt(diaConfig, CFG_APPMODE, &gAPPStartMode);\n        diaGetInt(diaConfig, CFG_GP_PS1MODE, &gPS1StartMode);')
-replace('src/dialogs.c','    {UI_LABEL, 0, 1, 1, -1, -40, 0, {.label = {NULL, _STR_DEFDEVICE}}},','''    {UI_LABEL, 0, 1, 1, -1, -40, 0, {.label = {NULL, _STR_GP_PS1_GAMES}}},
+# Keep the main Settings dialog at its original height.
+p=root/'src/dialogs.c'
+s=p.read_text()
+a=s.index('struct UIItem diaBlockDevicesConfig[] = {')
+b=s.index('    // buttons',a)
+s=s[:b]+'''    {UI_LABEL, 0, 1, 1, -1, -40, 0, {.label = {NULL, _STR_GP_PS1_GAMES}}},
     {UI_SPACER},
     {UI_ENUM, CFG_GP_PS1MODE, 1, 1, -1, 0, 0, {.intvalue = {0, 0}}},
     {UI_BREAK},
 
-    {UI_LABEL, 0, 1, 1, -1, -40, 0, {.label = {NULL, _STR_DEFDEVICE}}},''')
+'''+s[b:]
+p.write_text(s)
+replace('src/gui.c','    diaSetInt(diaBlockDevicesConfig, CFG_ENABLEBDMHDD, gEnableBdmHDD);','''    diaSetInt(diaBlockDevicesConfig, CFG_ENABLEBDMHDD, gEnableBdmHDD);
+    const char *ps1Modes[] = {_l(_STR_OFF), _l(_STR_MANUAL), _l(_STR_AUTO), NULL};
+    diaSetEnum(diaBlockDevicesConfig, CFG_GP_PS1MODE, ps1Modes);
+    diaSetInt(diaBlockDevicesConfig, CFG_GP_PS1MODE, gPS1StartMode);''')
+replace('src/gui.c','        diaGetInt(diaBlockDevicesConfig, CFG_ENABLEBDMHDD, &gEnableBdmHDD);','''        diaGetInt(diaBlockDevicesConfig, CFG_ENABLEBDMHDD, &gEnableBdmHDD);
+        diaGetInt(diaBlockDevicesConfig, CFG_GP_PS1MODE, &gPS1StartMode);''')
 replace('Makefile','appsupport.o gui.o','appsupport.o ps1support.o gp_elfldr.o gui.o')
 replace('Makefile','$(EE_ASM_DIR)ee_core.c:','''gp_elfldr/elfldr.elf: gp_elfldr/elfldr.c gp_elfldr/crt0.S gp_elfldr/linkfile
 \t$(MAKE) -C gp_elfldr all
@@ -59,6 +68,22 @@ s=p.read_text()
 if 'label: GP_PS1_GAMES' in s: raise RuntimeError('already applied')
 p.write_text(s.rstrip()+'\n- label: GP_PS1_GAMES\n  string: PS1 Games\n')
 shutil.copy(here/'ps1support.c',root/'src/ps1support.c')
+p=root/'src/ps1support.c'
+s=p.read_text()
+old='''    const char *prefix=dev->itemGetPrefix(dev);
+    if (!prefix || !*prefix) return;'''
+new='''    char usbRoot[32];
+    const char *prefix=dev->itemGetPrefix(dev);
+    if (dev->mode < ETH_MODE) {
+        bdm_device_data_t *bdm=dev->priv;
+        if (!bdm || bdm->bdmDeviceType!=BDM_TYPE_USB) return;
+        snprintf(usbRoot,sizeof(usbRoot),"mass%d:",dev->mode-BDM_MODE);
+        prefix=usbRoot;
+    }
+    if (!prefix || !*prefix) return;'''
+assert s.count(old)==1
+p.write_text(s.replace(old,new))
+
 shutil.copy(here/'ps1support.h',root/'include/ps1support.h')
 shutil.copytree(here/'elfldr',root/'gp_elfldr',dirs_exist_ok=True)
 from pathlib import Path
@@ -150,5 +175,5 @@ int texDiscoverLoad(GSTEXTURE *texture, const char *path, int texId)
     if s.count('-lpng -lz')!=1: raise RuntimeError('jpeg link anchor')
     m.write_text(s.replace('-lpng -lz','-ljpeg -lpng -lz',1))
 
-apply_jpeg(root)
+# Re-enable JPEG only after game launch is validated; avoid changes to GS textures in this regression build.
 print('Port and artwork migration applied.')
