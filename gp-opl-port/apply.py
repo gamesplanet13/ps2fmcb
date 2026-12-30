@@ -86,98 +86,7 @@ p.write_text(s.replace(old,new))
 
 shutil.copy(here/'ps1support.h',root/'include/ps1support.h')
 shutil.copytree(here/'elfldr',root/'gp_elfldr',dirs_exist_ok=True)
-from pathlib import Path
-def apply_jpeg(root):
-    p=Path(root)/'src/textures.c'
-    code=p.read_text()
-    code=code.replace('#include <png.h>','#include <png.h>\n#include <jpeglib.h>\n#include <setjmp.h>',1)
-    start=code.index('int texDiscoverLoad(')
-    code=code[:start]+r'''/* Restore JPEG artwork without changing the PNG loader. */
-struct gp_jpeg_error {
-    struct jpeg_error_mgr base;
-    jmp_buf jump;
-};
-static void gpJpegError(j_common_ptr c) {
-    struct gp_jpeg_error *e=(struct gp_jpeg_error *)c->err;
-    longjmp(e->jump,1);
-}
-static int gpJpegLoad(GSTEXTURE *texture,const char *path) {
-    texPrepare(texture);
-    FILE *f=fopen(path,"rb");
-    if (!f) return ERR_BAD_FILE;
-    struct jpeg_decompress_struct *c=calloc(1,sizeof(*c));
-    struct gp_jpeg_error *e=calloc(1,sizeof(*e));
-    if (!c || !e) { free(c); free(e); fclose(f); return ERR_BAD_FILE; }
-    c->err=jpeg_std_error(&e->base);
-    e->base.error_exit=gpJpegError;
-    if (setjmp(e->jump)) {
-        jpeg_destroy_decompress(c);
-        free(c); free(e); fclose(f); texFree(texture);
-        return ERR_BAD_FILE;
-    }
-    jpeg_create_decompress(c);
-    jpeg_stdio_src(c,f);
-    jpeg_read_header(c,TRUE);
-    c->out_color_space=JCS_RGB;
-    jpeg_calc_output_dimensions(c);
-    if (!c->output_width || !c->output_height ||
-        texSizeValidate(c->output_width,c->output_height,GS_PSM_CT24)<0) {
-        jpeg_destroy_decompress(c); free(c); free(e); fclose(f);
-        return ERR_BAD_DIMENSION;
-    }
-    jpeg_start_decompress(c);
-    if (c->output_components!=3) {
-        jpeg_destroy_decompress(c); free(c); free(e); fclose(f);
-        return ERR_BAD_FILE;
-    }
-    texture->Width=c->output_width; texture->Height=c->output_height;
-    texture->PSM=GS_PSM_CT24;
-    unsigned int bytes=gsKit_texture_size_ee(texture->Width,texture->Height,texture->PSM);
-    texture->Mem=memalign(128,bytes);
-    if (!texture->Mem) {
-        jpeg_destroy_decompress(c); free(c); free(e); fclose(f);
-        return ERR_BAD_FILE;
-    }
-    memset(texture->Mem,0,bytes);
-    while(c->output_scanline<c->output_height) {
-        JSAMPROW row=(unsigned char *)texture->Mem+c->output_scanline*c->output_width*3;
-        if (jpeg_read_scanlines(c,&row,1)!=1) {
-            jpeg_destroy_decompress(c); free(c); free(e); fclose(f); texFree(texture);
-            return ERR_BAD_FILE;
-        }
-    }
-    jpeg_finish_decompress(c);
-    jpeg_destroy_decompress(c); free(c); free(e); fclose(f);
-    return 0;
-}
-int texDiscoverLoad(GSTEXTURE *texture, const char *path, int texId)
-{
-    const char *extensions[]={"png","jpg","jpeg","PNG","JPG","JPEG"};
-    char filePath[256];
-    for (int i=0;i<6;i++) {
-        int n = texId!=-1 ?
-            snprintf(filePath,sizeof(filePath),"%s%s.%s",path,internalDefault[texId].name,extensions[i]) :
-            snprintf(filePath,sizeof(filePath),"%s.%s",path,extensions[i]);
-        if (n<0 || n>=sizeof(filePath)) continue;
-        int fd=open(filePath,O_RDONLY);
-        if (fd>=0) {
-            close(fd);
-            int rc=(i==0 || i==3)?texLoad(texture,filePath):gpJpegLoad(texture,filePath);
-            if (rc>=0) return 0;
-        }
-    }
-    return ERR_BAD_FILE;
-}
-'''
-    p.write_text(code)
-    m=Path(root)/'Makefile'
-    s=m.read_text()
-    if s.count('-lpng -lz')!=1: raise RuntimeError('jpeg link anchor')
-    m.write_text(s.replace('-lpng -lz','-ljpeg -lpng -lz',1))
-
-# Re-enable JPEG only after game launch is validated; avoid changes to GS textures in this regression build.
-print('Port and artwork migration applied.')
-
+# Keep upstream 2241 textures unchanged to isolate game launch behavior.
 # GP BDM startup recovery: fresh config and one-time migration from prior builds.
 # Keep BDM/USB and MX4SIO enabled, so users are not stranded on the Apps page.
 replace('src/opl.c', '    gDefaultDevice = APP_MODE;\n    gAutosort = 1;', '    gDefaultDevice = BDM_MODE;\n    gAutosort = 1;')
@@ -199,3 +108,4 @@ replace('src/opl.c', '        configSetInt(configOPL, CONFIG_OPL_ENABLE_MX4SIO, 
         configSetInt(configOPL, "gp_bdm_startup_v2", 1);''')
 replace('src/opl.c', '    if (gDefaultDevice < 0 || gDefaultDevice > PS1_MODE)\n        gDefaultDevice = APP_MODE;', '    if (gDefaultDevice < 0 || gDefaultDevice > PS1_MODE)\n        gDefaultDevice = BDM_MODE;')
 print('BDM auto, MX4SIO, default device and old-settings migration enabled.')
+

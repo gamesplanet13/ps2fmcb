@@ -1,14 +1,6 @@
-# GP OPL Beta-2271 PS1 port (experimental)
-Pinned upstream: ps2homebrew/Open-PS2-Loader b3a2199795fe89ba7e2dd7b843354472dff2c3eb.
-The source overlay restores a dedicated PS1 Games menu with VCD enumeration and the legacy
-POPStarter synthetic-ELF handoff, while preserving upstream PS2 functionality.
-It also changes the cover-art default to on and migrates older cover-art settings once
-(persist by saving changes). Existing ART images must use the correct game ID, e.g.
-SLES_123.45_COV.png. No artwork or proprietary binaries are bundled.
-PS1 scans USB/SMB POPS and POPS0–9 plus APA HDD __.POPS partitions; actual compatibility
-requires a user-supplied POPSTARTER.ELF and the corresponding POPS environment.
-Use FAT32 for initial USB testing. PS1 list is read-only. Build and actual hardware validation
-are required; this is not a production release or FMCB installer.
-The original artwork has not been committed to this public branch.
-Legacy ELF handoff derived from Jay-Jay-OPL/OPL-Daily-Builds, AFL 3.0; loader startup/linker
-files retain upstream notices. The upstream build carries LICENSE/CREDITS.
+# Games Planet 2241 PS1 compatibility candidate
+Base: upstream ps2homebrew/Open-PS2-Loader commit 39afed2bed96cfa2b90120f07fb32ffa5bf456c1.
+PS1 is a separate VCD menu and uses the user's existing POPStarter setup (not included).
+The overlay only touches frontend/menu/settings and the separate PS1 handoff; it does not change PS2 in-game core or IOP driver sources.
+The CI builds unmodified upstream source and the PS1 overlay with the same toolchain for comparative testing.
+Not hardware-tested. No claim of black-screen repair until both USB and MX4SIO PS2 launch and PS1 USB launch are tested on a real PS2.

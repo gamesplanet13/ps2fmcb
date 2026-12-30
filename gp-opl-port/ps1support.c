@@ -188,14 +188,14 @@ static void launch(item_list_t *s,int i,config_set_t *c) {
     if (mode!=HDD_MODE && !exists(games[i].file)) {
         guiMsgBox("VCD not found.",0,NULL); return;
     }
-    int fd=open(games[i].loader,O_RDONLY,0);
+    int fd=fileXioOpen(games[i].loader,O_RDONLY,0);
     if (fd<0) { guiMsgBox("POPSTARTER.ELF not found.",0,NULL); return; }
-    int size=lseek(fd,0,SEEK_END);
-    lseek(fd,0,SEEK_SET);
+    int size=fileXioLseek(fd,0,SEEK_END);
+    if (fileXioLseek(fd,0,SEEK_SET)<0) { fileXioClose(fd); guiMsgBox("POPStarter ELF seek failed.",0,NULL); return; }
     unsigned char *b=size>0 && size<=GP_MAX_ELF ? malloc(size):NULL;
     int got=0;
-    while (b && got<size) { int n=read(fd,b+got,size-got); if(n<=0) break; got+=n; }
-    close(fd);
+    while (b && got<size) { int n=fileXioRead(fd,b+got,size-got); if(n<=0) break; got+=n; }
+    fileXioClose(fd);
     if (!b || got!=size || !valid(b,size,0) || !valid(gp_elfldr_elf,size_gp_elfldr_elf,1)) {
         free(b); guiMsgBox("POPStarter ELF is invalid or overlaps loader memory.",0,NULL); return;
     }
@@ -221,3 +221,4 @@ static item_list_t list={
     .itemGetConfig=getConfig,.itemGetImage=art,.itemCleanUp=cleanup,.itemShutdown=ps1Shutdown,.itemIconId=icon
 };
 item_list_t *ps1GetObject(void) { return &list; }
+

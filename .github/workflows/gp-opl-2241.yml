@@ -1,0 +1,57 @@
+name: GP OPL 2241 PS1 test
+on:
+  push:
+    branches: [gp-opl-2241-ps1-port]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2homebrew/ps2homebrew:main
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [stock, ps1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ps2homebrew/Open-PS2-Loader
+          ref: 39afed2bed96cfa2b90120f07fb32ffa5bf456c1
+          fetch-depth: 0
+          path: upstream
+          persist-credentials: false
+      - name: Verify upstream revision
+        working-directory: upstream
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/upstream"
+          test "$(git rev-parse HEAD)" = "39afed2bed96cfa2b90120f07fb32ffa5bf456c1"
+          make oplversion | tee base-version.txt
+      - name: Apply PS1 overlay
+        if: matrix.variant == 'ps1'
+        run: python3 gp-opl-port/apply.py upstream
+      - name: Compile
+        working-directory: upstream
+        shell: bash
+        run: |
+          set -o pipefail
+          make --trace clean release 2>&1 | tee build.log
+          test -s OPNPS2LD.ELF
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP-OPL-2241-${{ matrix.variant }}
+          path: |
+            upstream/OPNPS2LD.ELF
+            upstream/LICENSE
+            upstream/CREDITS
+            upstream/base-version.txt
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP-OPL-2241-${{ matrix.variant }}-log
+          path: upstream/build.log
