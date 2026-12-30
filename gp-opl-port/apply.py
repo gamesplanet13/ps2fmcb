@@ -177,3 +177,25 @@ int texDiscoverLoad(GSTEXTURE *texture, const char *path, int texId)
 
 # Re-enable JPEG only after game launch is validated; avoid changes to GS textures in this regression build.
 print('Port and artwork migration applied.')
+
+# GP BDM startup recovery: fresh config and one-time migration from prior builds.
+# Keep BDM/USB and MX4SIO enabled, so users are not stranded on the Apps page.
+replace('src/opl.c', '    gDefaultDevice = APP_MODE;\n    gAutosort = 1;', '    gDefaultDevice = BDM_MODE;\n    gAutosort = 1;')
+replace('src/opl.c', '    gBDMStartMode = START_MODE_DISABLED;', '    gBDMStartMode = START_MODE_AUTO;')
+replace('src/opl.c', '    gEnableMX4SIO = 0;', '    gEnableMX4SIO = 1;')
+replace('src/opl.c', '    gAutoRefresh = 0;', '    gAutoRefresh = 1;')
+replace('src/opl.c', '            configGetInt(configOPL, CONFIG_OPL_ENABLE_MX4SIO, &gEnableMX4SIO);', '''            configGetInt(configOPL, CONFIG_OPL_ENABLE_MX4SIO, &gEnableMX4SIO);
+            int gpBdmStartupV2 = 0;
+            configGetInt(configOPL, "gp_bdm_startup_v2", &gpBdmStartupV2);
+            if (!gpBdmStartupV2) {
+                gBDMStartMode = START_MODE_AUTO;
+                gEnableMX4SIO = 1;
+                gDefaultDevice = BDM_MODE;
+                gAutoRefresh = 1;
+                if (gPS1StartMode == START_MODE_DISABLED)
+                    gPS1StartMode = START_MODE_MANUAL;
+            }''')
+replace('src/opl.c', '        configSetInt(configOPL, CONFIG_OPL_ENABLE_MX4SIO, gEnableMX4SIO);', '''        configSetInt(configOPL, CONFIG_OPL_ENABLE_MX4SIO, gEnableMX4SIO);
+        configSetInt(configOPL, "gp_bdm_startup_v2", 1);''')
+replace('src/opl.c', '    if (gDefaultDevice < 0 || gDefaultDevice > PS1_MODE)\n        gDefaultDevice = APP_MODE;', '    if (gDefaultDevice < 0 || gDefaultDevice > PS1_MODE)\n        gDefaultDevice = BDM_MODE;')
+print('BDM auto, MX4SIO, default device and old-settings migration enabled.')
