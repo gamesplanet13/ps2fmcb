@@ -1,0 +1,59 @@
+name: GP sOPL 2248 test
+on:
+  push:
+    branches: [gp-sopl-2248-ps1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2homebrew/ps2homebrew:main
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [stock, custom]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mystyq/Stable-Open-PS2-Loader
+          ref: 33d052648692b25c8a3c1dcea246c9be6af12697
+          fetch-depth: 0
+          path: upstream
+          persist-credentials: false
+      - name: Verify upstream revision
+        working-directory: upstream
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/upstream"
+          test "$(git rev-parse HEAD)" = "33d052648692b25c8a3c1dcea246c9be6af12697"
+          make oplversion | tee base-version.txt
+      - name: Apply isolated frontend overlay
+        if: matrix.variant == 'custom'
+        run: python3 gp-sopl-port/apply.py upstream
+      - name: Compile
+        working-directory: upstream
+        shell: bash
+        run: |
+          set -o pipefail
+          make --trace clean release 2>&1 | tee build.log
+          test -s OPNPS2LD.ELF
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP-sOPL-2248-${{ matrix.variant }}
+          path: |
+            upstream/OPNPS2LD.ELF
+            upstream/opl.elf
+            upstream/opl.map
+            upstream/LICENSE
+            upstream/CREDITS
+            upstream/base-version.txt
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GP-sOPL-2248-${{ matrix.variant }}-log
+          path: upstream/build.log
