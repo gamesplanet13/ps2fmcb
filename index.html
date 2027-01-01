@@ -1817,7 +1817,7 @@ function agreeAndContinueBuy(){
 
 // ===== PS2 ACCESSORIES: QUANTITY + PREFILL =====
 const ps2Accessories = [
-  {name:'PS2 Slim Power Adapter with Power Cable',price:599,weight:340,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/ps2-slim-adapter.jpeg',size:[20,15,7]},
+  {name:'PS2 Slim Power Adapter with Power Cable (Compatible)',price:599,weight:340,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/ps2-slim-adapter.jpeg',size:[20,15,7]},
   {name:'Power Cable for PS2 / PS3 / PS4 / PS5',price:129,weight:130,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/ps2pcable.jpeg',size:[15,5,5]},
   {name:'AV Cable for PS2',price:99,weight:70,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/ps2av.jpeg',size:[15,4,3]},
   {name:'Best AV Cable for PS2',price:179,weight:140,image:'https://gamesplanet13.github.io/arcade-accessories-/images/png/Ps2bestavcable.png',fallback:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/Ps2bestavcable.jpeg',size:[18,8,4]},
@@ -1827,6 +1827,11 @@ const ps2Accessories = [
   {name:'HDMI Cable 1.5 Meter',price:99,weight:99,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/hdmicable.jpeg',size:[10,10,3]},
   {name:'PS2 Wired Controller (Replica)',price:375,weight:250,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/ps2wire.jpeg',size:[17,12,8]},
   {name:'PS2 Wireless Controller',price:525,weight:250,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/ps2wireless.jpeg',size:[8,13,17]},
+  {"name":"Duracell Black AAA Batteries (2 Cells)","price":30,"weight":25,"image":"https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/duracell-black-aaa.jpg","size":[12,10,2],"cellPack":true,"containsBattery":true},
+  {"name":"Nippo Hyper AAA Batteries (2 Cells)","price":20,"weight":25,"image":"https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/nippo-hyper-aaa.jpg","size":[12,10,2],"cellPack":true,"containsBattery":true},
+  {"name":"Nippo Thor AAA Batteries (2 Cells)","price":50,"weight":25,"image":"https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/nippo-thor-aaa.jpg","size":[12,10,2],"cellPack":true,"containsBattery":true},
+  {"name":"Duracell Black AA Batteries (2 Cells)","price":30,"weight":37.5,"image":"https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/duracell-black-aa.jpg","size":[11,9,2],"cellPack":true,"containsBattery":true},
+  {"name":"Duracell Golden AA Batteries (2 Cells)","price":50,"weight":37.5,"image":"https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/duracell-gold-aa.jpg","size":[11,9,2],"cellPack":true,"containsBattery":true},
   {name:'USB to PS2 / PS3 / PC Controller Converter',price:360,weight:100,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/usbtops2.jpeg',size:[15,6,2]},
   {name:'PS2 8MB Blank Memory Card',price:369,weight:25,image:'https://gamesplanet13.github.io/arcade-accessories-/images/jpeg/ps28mb.jpeg',size:[12,13,2]}
 ];
@@ -1842,10 +1847,11 @@ function renderPs2Accessories(){
   grid.dataset.ready='1';
   grid.innerHTML=ps2Accessories.map((p,index)=>{
     accessoryQty[index]=1;
-    return `<article class="accessory-item">
+    return `<article class="accessory-item" data-accessory-index="${index}">
       <img src="${p.image}" data-fallback="${p.fallback||''}" alt="${p.name}" loading="lazy" onerror="if(this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback='';}" onclick="openImg(this.src)">
       <div class="accessory-name">${p.name}</div>
-      <div class="accessory-meta"><span class="accessory-price">₹${p.price}</span><span>⚖️ ${p.weight}g each</span></div>
+      ${p.name==='PS2 Wireless Controller'?'<div class="accessory-meta">2 AAA cells required per controller. Optional packs below.</div>':''}
+      <div class="accessory-meta"><span class="accessory-price">₹${p.price}${p.cellPack?` / 2 cells (₹${p.price/2}/cell)`:``}</span><span>⚖️ ${p.weight}g ${p.cellPack?"per pack":"each"}</span></div>
       <div class="accessory-actions">
         <div class="qty-control" aria-label="Quantity">
           <button type="button" onclick="setAccessoryQty(${index},-1)" aria-label="Reduce quantity">−</button>
@@ -1862,7 +1868,22 @@ function buyPs2Accessory(index){
   addPs2AccessoryToCart(index);
   gpzCartOpen();
 }
-document.addEventListener('DOMContentLoaded',renderPs2Accessories);
+async function gpSyncBatteryPackPrices(){
+ try{
+  const res=await fetch('https://gamesplanet13.github.io/arcade-accessories-/data/master-products.json?t='+Date.now(),{cache:'no-store'});
+  if(!res.ok)return;const data=await res.json(),records=data.records||{};
+  ps2Accessories.forEach((p,index)=>{
+   if(!p.cellPack)return;
+   const record=records[p.name.toLowerCase()]||Object.values(records).find(r=>r.name===p.name);
+   if(!record)return;
+   p.available=record.stock!==0&&record.available!==false&&record.hiddenFromStore!==true&&record.active!==false;
+   if(Number.isFinite(Number(record.price)))p.price=Number(record.price);
+   const card=document.querySelector('[data-accessory-index="'+index+'"]');
+   if(card){card.hidden=!p.available;card.style.display=p.available?'':'none';card.querySelector('.accessory-price').textContent='₹'+p.price+' / 2 cells (₹'+p.price/2+'/cell)';}
+  });
+ }catch(e){console.warn('Central battery prices unavailable',e);}
+}
+document.addEventListener('DOMContentLoaded',()=>{renderPs2Accessories();gpSyncBatteryPackPrices();});
 
 // ===== MULTI-LANGUAGE GUIDED WIZARD + ORIGINAL PRODUCT LOGIC =====
 const modelLabels = {
@@ -2422,7 +2443,8 @@ function addPendingToCart(){
 }
 function addPs2AccessoryToCart(index){
   const p=ps2Accessories[index],quantity=accessoryQty[index]||1;
-  gpzCartAdd({product:p.name,variant:"PS2",unitPrice:p.price,unitWeight:p.weight,size:p.size,quantity,pack:"Accessory"});
+  if(!p||p.available===false)return;
+  gpzCartAdd({product:p.name,variant:"PS2",unitPrice:p.price,unitWeight:p.weight,size:p.size,quantity,pack:p.cellPack?"2 Cells":"Accessory",containsBattery:!!p.containsBattery});
 }
 function gpzCartChange(index,delta){const items=gpzCartRead();if(!items[index])return;items[index].quantity+=delta;if(items[index].quantity<=0)items.splice(index,1);gpzCartSave(items)}
 function gpzCartRemove(index){const items=gpzCartRead();items.splice(index,1);gpzCartSave(items)}
